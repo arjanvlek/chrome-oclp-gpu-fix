@@ -99,6 +99,16 @@ done
 
 changed=0
 
+# A backup is only needed while its helper is patched. Dropping it once the helper is
+# back to the original lets uninstall.sh tell which apps are still patched.
+drop_backup() {
+  local saved="$1" marker="$2"
+  rm -rf "$saved"
+  rm -f "$marker"
+  rmdir "$(dirname "$saved")" 2>/dev/null || true
+  rmdir "$(dirname "$(dirname "$saved")")" 2>/dev/null || true
+}
+
 # Electron apps: the GPU process may run in "<App> Helper" or "<App> Helper (GPU)".
 # The original executable moves to Contents/Resources/ under its own name (Electron
 # finds its other helpers from that name), and the launcher takes its place.
@@ -125,7 +135,11 @@ patch_electron() {
     marker="$BACKUP/$appname/electron-$version/$name.patched"
 
     if [[ $MODE == uninstall ]]; then
-      [[ -f "$real" && -f "$macos/liblegacymetalshim.dylib" ]] || continue
+      if [[ ! -f "$real" ]]; then
+        drop_backup "$saved" "$marker"  # not patched: the helper is the original
+        continue
+      fi
+      [[ -f "$macos/liblegacymetalshim.dylib" ]] || continue
       if [[ -d "$saved" ]]; then
         rm -rf "$bundle.restore" && ditto "$saved" "$bundle.restore"
         rm -rf "$bundle" && mv "$bundle.restore" "$bundle"
@@ -136,7 +150,7 @@ patch_electron() {
         sign "$bundle"
         echo "$(stamp) restored $appname (Electron $version)/$name (no backup; reinstall the app for its original signature)"
       fi
-      rm -f "$marker"
+      drop_backup "$saved" "$marker"
       changed=1
       continue
     fi
@@ -181,7 +195,7 @@ patch_electron() {
     echo "$(stamp) patched $appname (Electron $version)/$name"
     changed=1
   done
-  [[ $MODE == install ]] && prune_backups "$BACKUP/$appname" '^electron-' "electron-$version"
+  prune_backups "$BACKUP/$appname" '^electron-' "electron-$version"
   return 0
 }
 
@@ -281,7 +295,10 @@ patch_app() {
       marker="$bdir/$version/$name.patched"
 
       if [[ $MODE == uninstall ]]; then
-        [[ -f "$exe.real" ]] || continue
+        if [[ ! -f "$exe.real" ]]; then
+          drop_backup "$saved" "$marker"  # not patched: the helper is the original
+          continue
+        fi
         if [[ -d "$saved" ]]; then
           rm -rf "$bundle.restore" && ditto "$saved" "$bundle.restore"
           rm -rf "$bundle" && mv "$bundle.restore" "$bundle"
@@ -292,7 +309,7 @@ patch_app() {
           sign "$bundle"
           echo "$(stamp) restored $appname $version/$suffix (no backup; reinstall the browser for its original signature)"
         fi
-        rm -f "$marker"
+        drop_backup "$saved" "$marker"
         changed=1
         continue
       fi
@@ -333,7 +350,7 @@ patch_app() {
       changed=1
     done
   done
-  if [[ $MODE == install && ${#installed[@]} -gt 0 ]]; then
+  if [[ ${#installed[@]} -gt 0 ]]; then
     prune_backups "$bdir" '^[0-9]' "${installed[@]}"
   fi
 }

@@ -26,6 +26,7 @@ The patch re-applies itself automatically when the browser updates.
 
 **Update:** `cd ~/chrome-oclp-gpu-fix && git pull && ./scripts/install.sh`
 **Uninstall:** `cd ~/chrome-oclp-gpu-fix && ./scripts/uninstall.sh` (restores the original browser files)
+To restore only one browser, add its path: `./scripts/uninstall.sh "/Applications/Brave Browser.app"`. This also stops automatic re-patching; backups of apps that are still patched are kept.
 
 ## Electron apps (optional)
 
